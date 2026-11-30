@@ -7,7 +7,7 @@
 <p align="center">Create custom character tokens without leaving Owlbear Rodeo.</p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-v0.6.1-c49a38?style=flat-square" alt="Version 0.6.1">
+  <img src="https://img.shields.io/badge/version-v0.7.0-c49a38?style=flat-square" alt="Version 0.7.0">
 </p>
 
 <p align="center">
@@ -73,6 +73,14 @@ Changing the artwork or any token setting requires another **Save to Library** b
 
 Use **Download PNG** whenever you want a local copy. The [standalone editor](https://jakeis0dd.github.io/token-craft/) supports PNG export; library access and scene placement require opening the extension inside an Owlbear Rodeo room.
 
+### Library image compression
+
+**Save to Library** renders the same 512×512 artwork as **Download PNG**, then tries the browser's WebP encoder at quality **0.85**. It uploads WebP only when the browser returns a nonempty `image/webp` result smaller than the PNG. Unsupported encoding, an encoding failure, or no size saving keeps the original PNG. Filenames and MIME types match the chosen format. Encoding stays in your browser, with no additional service, dependency, or setting. **Download PNG** continues to export PNG only.
+
+Crop geometry, transparency, borders, centered origins, and grid settings are unchanged. WebP uses lossy color compression, so inspect fine details and border edges before relying on it for your artwork. Existing library assets are left alone; saving creates a new asset through the existing Owlbear folder picker, and **Add to Scene** still asks you to select the saved token.
+
+Owlbear's [Storage Saver announcement](https://blog.owlbear.rodeo/owlbear-rodeo-2-4-release-notes/) describes browser-side WebP conversion in its importer. The documented [`uploadImages` API](https://docs.owlbear.rodeo/extensions/apis/assets/#uploadimages) and [upload builder](https://docs.owlbear.rodeo/extensions/reference/builders/image-upload/) expose no Storage Saver option or guarantee that it processes extension uploads. That behavior and its effect on storage quota have not been verified in a live room for this change, so Token Craft makes the smaller-file choice locally using the existing documented upload workflow.
+
 ### Grid alignment
 
 Tokens use a centered image origin and retain their selected footprint on the square grid. **Add to Scene** snaps 1×1 and 3×3 token centers to cell centers, and 2×2 and 4×4 token centers to intersections, so their outer edges follow grid lines.
@@ -113,7 +121,7 @@ The `/token-craft/` base path is shared by Vite and the manifest's icon and popo
 
 ### Test locally
 
-Version 0.6.1's Existing Image picker fix has passed live testing in Owlbear Rodeo. The No Border feature from v0.6.0, native theme synchronization from v0.5.0, and responsive popover height from v0.4.0 were previously verified by the developer in live rooms. Use the localhost manifest above for further local testing without changing the published extension.
+The developer tested v0.7.0's compression changes locally before release. Version 0.6.1's Existing Image picker fix has passed live testing in Owlbear Rodeo. The No Border feature from v0.6.0, native theme synchronization from v0.5.0, and responsive popover height from v0.4.0 were previously verified by the developer in live rooms. Use the localhost manifest above for further local testing without changing the published extension.
 
 The extension requests the height returned by [`OBR.viewport.getHeight()`](https://docs.owlbear.rodeo/extensions/apis/viewport/#getheight) through [`OBR.action.setHeight()`](https://docs.owlbear.rodeo/extensions/apis/action/#setheight). It updates on opening and checks for host height changes every 750 ms while open. Unchanged heights do not trigger another resize, SDK requests are serialized, and polling stops on close or application cleanup. The manifest retains 430px width and a 780px initial/fallback height. The v0.4.0 height controller, normal document scrolling, and 320px crop preview are unchanged.
 
@@ -138,9 +146,21 @@ node --test tests/*.test.mjs
 
 These tests cover the Existing Image picker arguments and empty-search validation regression, nearby feedback, duplicate-request protection, failed-import preservation, bounded nested-error formatting, privacy filtering, No Border crop coverage, remembered thickness, saved-token invalidation, all four token sizes, initial and live themes, initialization races, subscription cleanup, safe fallback, button-text contrast, resize requests, unchanged heights, delayed SDK calls, and failure recovery with mocked APIs and timers. Native host behavior, first-paint appearance, browser controls, scrolling, and wheel interactions also require live-room testing.
 
+Compression regressions exercise the actual save/download handlers and installed SDK upload builder, then inspect the file passed to `uploadImages`: bytes, size, filename, MIME type, centered origin, and DPI. They cover WebP success, unsupported encoding returning PNG, null/throwing encoders, empty or wrong-type results, equal/larger files, PNG download in room and standalone modes, and scene placement for 1×1 through 4×4 tokens. Browser encoding and host storage are mocked; these tests do not measure actual image quality or quota savings.
+
+### Test compression in a room
+
+1. Run `npm run dev` and install `http://localhost:5173/token-craft/manifest.json` as a separate custom extension in a test room. Enable the local copy and disable the published copy while testing it; keep the server running.
+2. For a baseline, first save a token using a separate unchanged v0.6.1 checkout. Use identical source artwork, crop, zoom, border, and token size in both copies. Give the baseline and local assets distinguishable names. Download PNG as a reference; both copies should produce a 512×512 PNG with matching artwork.
+3. Record storage usage immediately before and after each save, waiting for the upload to finish and refreshing Owlbear's storage display. Avoid other uploads during measurement and keep any native Storage Saver setting the same for both runs. Compare per-asset stored/original byte sizes if Owlbear exposes them; otherwise compare the quota increase for the PNG baseline against the local save. Savings are `PNG bytes − local bytes`, or that difference divided by PNG bytes × 100 for a percentage. If quota rounding hides one token's change, use equal batches of distinct artwork for both runs; repeated identical files may reuse storage. A rounded zero change is inconclusive.
+4. Browser developer tools can confirm the uploaded format and file payload size, but thumbnail/preview download sizes and HTTP transfer sizes do not prove stored quota savings. Owlbear [distinguishes stored originals from optimized delivery images](https://blog.owlbear.rodeo/owlbear-rodeo-2-4-release-notes/). Report the observed stored sizes or quota differences rather than assuming a percentage from the WebP format alone.
+5. Compare saved tokens with the PNG reference at normal size and zoomed in, especially hair, text, sharp edges, gradients, and thin borders. Try circle/square crops, colored borders and No Border, and transparent artwork over light/dark backgrounds. Check that the circle exterior and transparent areas have no opaque fill or unwanted halo.
+6. For each size 1×1 through 4×4, save, click **Add to Scene**, select the matching saved token, and check its footprint, rotation center, and condition-marker alignment. Also drag it directly from Characters. Odd sizes should center in a cell and even sizes at intersections. Change a setting and confirm another save is required. Verify **Download PNG** still opens as a transparent PNG. Leave existing assets unchanged throughout these checks.
+
 <details>
 <summary>Release history and validation</summary>
 
+- **v0.7.0:** Compresses new Save to Library uploads locally using the browser's WebP encoder at quality 0.85, keeping the original PNG whenever WebP is unavailable, fails, or does not save bytes. Preserves 512×512 rendering, transparency, crop and border behavior, centered origins, all four grid sizes, PNG downloads, and the existing save/placement workflow. Adds uploaded-file and fallback regression coverage. The developer tested the compression changes locally before release; native Storage Saver behavior for extension uploads and quota savings are not established by the automated tests.
 - **v0.6.1:** Fixes Existing Image by leaving the optional SDK search argument unset (`undefined`) while preserving the Characters category hint. Owlbear rejected the previous empty search string before opening its picker. Adds nearby progress and cancellation feedback, duplicate-request protection, distinct picker/loading errors, and bounded nested-error formatting that omits potentially sensitive details. Failed imports preserve artwork and edits. The picker fix passed live testing in Owlbear Rodeo; automated coverage includes the installed SDK adapter and simulated host validation.
 - **v0.6.0:** Replaces the black border preset with a theme-aware checkerboard-and-slash **No Border** option. Circle and square crops fill their full footprint without a stroke or invisible inset in previews and exported PNGs. Border thickness and color are remembered when switching back to a colored border, and custom black remains available through the color picker. Changing No Border requires re-saving before Add to Scene. Includes 14 new regression tests covering both crop shapes, thickness restoration, save-state tracking, and all four token sizes. The No Border feature passed live testing in Owlbear Rodeo.
 - **v0.5.0:** Adds automatic native Owlbear light/dark themes with semantic CSS variables, live SDK subscriptions, initialization race protection, a bounded dark fallback, and visible keyboard focus indicators. Preserves dark styling closely while improving enabled-button text contrast. Light mode adds subtle panel elevation and a lighter editor-only checkerboard; the header logo uses its existing transparency without a dark CSS backdrop. The extension management card uses the gold logo while retaining the separate toolbar icon. Token data, rendering, source artwork, and the responsive-height controller are unchanged. Native theme synchronization was live-tested, and the visual refinements were reviewed for release.

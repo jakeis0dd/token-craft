@@ -140,18 +140,32 @@ function App() {
       setExistingBusy(false);
     }
   }
-  async function makeFile() {
+  async function makeFile(preferWebP = false) {
     if(!image) throw new Error("Choose an image first.");
     const output=document.createElement("canvas"); output.width=output.height=SIZE;
     render(output.getContext("2d")!,image,shape,color,effectiveBorder,zoom,offset,SIZE);
-    const blob=await new Promise<Blob>((resolve,reject)=>output.toBlob(b=>b?resolve(b):reject(new Error("PNG export failed.")),"image/png"));
-    return new File([blob],`${name.trim() || "Token"}.png`,{type:"image/png"});
+    let blob=await new Promise<Blob>((resolve,reject)=>output.toBlob(b=>b?resolve(b):reject(new Error("PNG export failed.")),"image/png"));
+    let extension="png";
+    if(preferWebP) {
+      try {
+        const webp=await new Promise<Blob|null>(resolve=>output.toBlob(resolve,"image/webp",0.85));
+        // Unsupported encoders may return PNG instead. Keep PNG unless a
+        // nonempty WebP saves bytes, using the same canvas and transparency.
+        if(webp?.type === "image/webp" && webp.size > 0 && webp.size < blob.size) {
+          blob=webp;
+          extension="webp";
+        }
+      } catch {
+        // Compression is optional; a failed WebP encode must not block saving.
+      }
+    }
+    return new File([blob],`${name.trim() || "Token"}.${extension}`,{type:`image/${extension}`});
   }
   async function saveLibrary() {
     if(!ready) return setMessage("Saving to Owlbear Rodeo requires opening the extension inside a room.");
     setBusy(true); setMessage("");
     try {
-      const file=await makeFile();
+      const file=await makeFile(true);
       // Use the image center as the snapping/rotation origin, in image pixels.
       await OBR.assets.uploadImages([buildImageUpload(file).name(name).dpi(SIZE/gridSize).offset({x:SIZE/2,y:SIZE/2}).build()],"CHARACTER");
       setSavedSignature(signature);
